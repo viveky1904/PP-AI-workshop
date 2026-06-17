@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayPal Quest — Live Standings</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0A0E1A; color: #E8ECF4; font-family: 'Courier New', monospace;
+           min-height: 100vh; padding: 2rem; }
+    h1 { font-size: 2.5rem; color: #00C2FF; text-align: center; margin-bottom: 0.5rem; letter-spacing: 0.05em; }
+    .subtitle { text-align: center; color: #6B7A99; margin-bottom: 2.5rem; font-size: 1rem; }
+    .status { text-align: center; color: #00E5A0; margin-bottom: 2rem; font-size: 0.9rem; }
+    .board { max-width: 860px; margin: 0 auto; }
+    .row { display: grid; grid-template-columns: 3rem 1fr 8rem 8rem;
+           align-items: center; gap: 1rem; padding: 1rem 1.5rem;
+           border-radius: 10px; margin-bottom: 0.75rem;
+           background: #111827; border: 1px solid #1E2D45;
+           transition: all 0.3s ease; }
+    .row.rank-1 { border-color: #FFD166; background: #1a1608; }
+    .row.rank-2 { border-color: #9B59FF; background: #120d1a; }
+    .row.rank-3 { border-color: #00C2FF; background: #081219; }
+    .row:hover { transform: translateX(4px); }
+    .rank { font-size: 1.4rem; font-weight: bold; color: #6B7A99; text-align: center; }
+    .rank-1 .rank { color: #FFD166; }
+    .rank-2 .rank { color: #9B59FF; }
+    .rank-3 .rank { color: #00C2FF; }
+    .name { font-size: 1.2rem; font-weight: bold; }
+    .credits { font-size: 1.4rem; color: #00E5A0; text-align: right; }
+    .powerups { font-size: 0.85rem; color: #FF8C42; text-align: right; }
+    .event-feed { max-width: 860px; margin: 2rem auto 0; }
+    .event-feed h2 { color: #6B7A99; font-size: 0.85rem; letter-spacing: 0.1em;
+                     text-transform: uppercase; margin-bottom: 1rem; }
+    .event { font-size: 0.85rem; color: #6B7A99; padding: 0.3rem 0;
+             border-bottom: 1px solid #1E2D45; }
+    .event.correct { color: #00E5A0; }
+    .event.wrong   { color: #FF4757; }
+    .event.powerup { color: #FF8C42; }
+    .event.join    { color: #00C2FF; }
+    .empty { text-align: center; color: #2E3A52; padding: 3rem;
+             font-size: 1.1rem; }
+  </style>
+</head>
+<body>
+  <h1>PayPal Quest — Live Standings</h1>
+  <p class="subtitle">Live · Updates in real time</p>
+  <p class="status" id="status">Connecting to game...</p>
+  <div class="board" id="board"><div class="empty">Waiting for players to join...</div></div>
+  <div class="event-feed">
+    <h2>Event Feed</h2>
+    <div id="feed"></div>
+  </div>
+
+  <script>
+    const board  = document.getElementById('board');
+    const feed   = document.getElementById('feed');
+    const status = document.getElementById('status');
+
+    async function refreshBoard() {
+      try {
+        const r = await fetch('/api/leaderboard');
+        const d = await r.json();
+        if (!d.players?.length) {
+          board.innerHTML = '<div class="empty">Waiting for players to join...</div>';
+          return;
+        }
+        board.innerHTML = d.players.map(p => `
+          <div class="row rank-${p.rank}">
+            <div class="rank">${p.rank <= 3 ? ['🥇','🥈','🥉'][p.rank-1] : p.rank}</div>
+            <div class="name">${p.name}</div>
+            <div class="credits">${p.credits} cr</div>
+            <div class="powerups">${p.powerups > 0 ? '⚡ ×' + p.powerups : ''}</div>
+          </div>`).join('');
+        status.textContent = 'Round ' + d.round + ' · ' + d.players.length + ' players';
+      } catch { status.textContent = 'Quest service not running yet'; }
+    }
+
+    function addFeedEvent(e) {
+      const el = document.createElement('div');
+      const ts = new Date(e.ts || Date.now()).toLocaleTimeString();
+      let cls = 'event';
+      let text = '';
+      if (e.event === 'answer_submitted') {
+        cls += e.data.correct ? ' correct' : ' wrong';
+        text = `${ts} · ${e.data.player_name} answered ${e.data.correct ? '✓ correctly' : '✗ wrong'} (${e.data.delta > 0 ? '+' : ''}${e.data.delta} cr)`;
+      } else if (e.event === 'powerup_purchased') {
+        cls += ' powerup';
+        text = `${ts} · ${e.data.player_name} bought a power-up ⚡ (${e.data.mode === 'mock' ? 'mock payment' : 'PayPal order ' + e.data.order_id})`;
+      } else if (e.event === 'player_joined') {
+        cls += ' join';
+        text = `${ts} · ${e.data.name} joined with ${e.data.credits} credits`;
+      } else { return; }
+      el.className = cls;
+      el.textContent = text;
+      feed.prepend(el);
+      if (feed.children.length > 20) feed.removeChild(feed.lastChild);
+    }
+
+    // SSE
+    const sse = new EventSource('/api/events');
+    sse.onopen = () => { status.textContent = 'Connected · waiting for game events'; refreshBoard(); };
+    sse.onerror = () => { status.textContent = 'Quest service not running yet — start it and refresh'; };
+    sse.onmessage = (e) => {
+      try { const evt = JSON.parse(e.data); addFeedEvent(evt); refreshBoard(); } catch {}
+    };
+
+    setInterval(refreshBoard, 5000);
+    refreshBoard();
+  </script>
+</body>
+</html>

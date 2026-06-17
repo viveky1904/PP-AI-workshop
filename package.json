@@ -1,0 +1,21 @@
+{
+  "name": "paypal-cli-workshop",
+  "version": "1.0.0",
+  "description": "AI Engineer SF — Agentic CLI Workshop",
+  "private": true,
+  "workspaces": ["cli", "quest", "leaderboard"],
+  "scripts": {
+    "install:all": "npm install",
+    "preflight": "node scripts/preflight.js",
+    "preflight:fix": "node scripts/preflight.js --fix",
+    "start:quest": "lsof -tiTCP:3001 -sTCP:LISTEN | xargs kill -9 2>/dev/null; sleep 0.3; npm run start --workspace=quest",
+    "start:leaderboard": "npm run start --workspace=leaderboard",
+    "start:all": "concurrently \"npm run start:quest\" \"npm run start:leaderboard\"",
+    "workshop:start": "node scripts/preflight.js --fix && concurrently --names \"quest,leaderboard\" \"npm run start:quest\" \"npm run start:leaderboard\"",
+    "workshop:tmux": "bash scripts/tmux-workshop.sh",
+    "cli": "node cli/src/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
